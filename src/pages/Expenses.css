@@ -1,0 +1,58 @@
+/* Expenses page — shared building blocks live in Management.css */
+
+.expenses-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(270px, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.expenses-table {
+    min-width: 640px;
+}
+
+.expense-title {
+    color: var(--m-strong);
+    font-size: 11px;
+}
+
+.expense-breakdown {
+    display: grid;
+    gap: 16px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.expense-breakdown-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 7px;
+    font-size: 11px;
+}
+
+.expense-breakdown-row span {
+    color: var(--m-muted);
+}
+
+.expense-breakdown-row strong {
+    color: var(--m-strong);
+}
+
+.expense-breakdown small {
+    display: block;
+    margin-top: 5px;
+    color: var(--m-faint);
+    font-size: 9px;
+}
+
+.mgmt-progress.grey span {
+    background: var(--m-grey);
+}
+
+@media (max-width: 1150px) {
+    .expenses-layout {
+        grid-template-columns: 1fr;
+    }
+}

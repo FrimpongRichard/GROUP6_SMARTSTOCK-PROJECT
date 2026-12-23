@@ -1,0 +1,30 @@
+/* Products page — shared building blocks live in Management.css */
+
+.products-table td:first-child {
+    min-width: 200px;
+}
+
+.product-category {
+    display: inline-flex;
+    padding: 4px 8px;
+    border: 1px solid var(--m-input-border);
+    border-radius: 999px;
+    color: var(--m-muted);
+    font-size: 9px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.products-page .mgmt-summary-box {
+    margin-top: 2px;
+}
+
+.products-page .mgmt-summary-box small {
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.product-loss,
+.products-page .mgmt-summary-box strong.product-loss {
+    color: var(--m-red);
+}
