@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
   ArrowRight,
   Boxes,
@@ -42,7 +43,11 @@ function Register() {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
   };
 
-  const handleSubmit = (event) => {
+  const { register } = useAuth();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setMessage("");
 
@@ -71,8 +76,16 @@ function Register() {
       return;
     }
 
-    setMessageType("info");
-    setMessage("Registration will be available when the backend is connected.");
+    setLoading(true);
+    try {
+      await register({ email, password, fullName, businessName, phone });
+      navigate("/dashboard");
+    } catch (err) {
+      setMessageType("error");
+      setMessage(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -239,8 +252,8 @@ function Register() {
               </div>
             )}
 
-            <button type="submit" className="register-submit">
-              Create Account
+            <button type="submit" className="register-submit" disabled={loading}>
+              {loading ? "Creating account..." : "Create Account"}
               <ArrowRight size={18} />
             </button>
           </form>

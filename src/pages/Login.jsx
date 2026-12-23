@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
   Boxes,
   Eye,
@@ -34,7 +35,11 @@ function Login() {
     setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"));
   };
 
-  const handleSubmit = (event) => {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
 
@@ -43,7 +48,15 @@ function Login() {
       return;
     }
 
-    setError("Authentication will be available when the backend is connected.");
+    setLoading(true);
+    try {
+      await login(email, password);
+      navigate("/dashboard");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -136,8 +149,8 @@ function Login() {
 
             {error && <div className="auth-error">{error}</div>}
 
-            <button type="submit" className="auth-submit">
-              Sign In
+            <button type="submit" className="auth-submit" disabled={loading}>
+              {loading ? "Signing in..." : "Sign In"}
               <ArrowRight size={18} />
             </button>
           </form>
