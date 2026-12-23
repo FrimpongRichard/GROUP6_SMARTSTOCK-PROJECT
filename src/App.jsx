@@ -4,6 +4,12 @@ import DashboardLayout from "./layouts/DashboardLayout";
 import Dashboard from "./pages/Dashboard";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import Products from "./pages/Products";
+import Inventory from "./pages/Inventory";
+import Sales from "./pages/Sales";
+import Expenses from "./pages/Expenses";
+import Reports from "./pages/Reports";
+import SmartStockProvider from "./context/SmartStockProvider";
 
 function ComingSoon({ title }) {
   return (
@@ -23,16 +29,19 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
 
-        <Route element={<DashboardLayout />}>
+        <Route
+          element={
+            <SmartStockProvider>
+              <DashboardLayout />
+            </SmartStockProvider>
+          }
+        >
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/products" element={<ComingSoon title="Products" />} />
-          <Route
-            path="/inventory"
-            element={<ComingSoon title="Inventory Management" />}
-          />
-          <Route path="/sales" element={<ComingSoon title="Sales" />} />
-          <Route path="/expenses" element={<ComingSoon title="Expenses" />} />
-          <Route path="/reports" element={<ComingSoon title="Reports" />} />
+          <Route path="/products" element={<Products />} />
+          <Route path="/inventory" element={<Inventory />} />
+          <Route path="/sales" element={<Sales />} />
+          <Route path="/expenses" element={<Expenses />} />
+          <Route path="/reports" element={<Reports />} />
           <Route path="/settings" element={<ComingSoon title="Settings" />} />
         </Route>
 
