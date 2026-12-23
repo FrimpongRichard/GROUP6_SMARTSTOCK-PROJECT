@@ -1,38 +1,23 @@
 import { Router } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { requireAuth } from "../middleware/auth.js";
+import { run, db, loadBusiness } from "../lib/inventory.js";
 
 const router = Router();
 const PAYMENTS = ["Mobile Money", "Cash", "Card"];
 const STATUSES = ["Completed", "Pending"];
 
-router.use(requireAuth);
+router.use(requireAuth, loadBusiness);
 
-// A client that acts as the logged-in user, so Row Level Security applies.
-function db(req) {
-  return createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${req.token}` } },
-  });
-}
-
-// Database names -> frontend names
 const toSale = (s) => ({
   id: s.id,
-  invoice: s.invoice,
-  date: s.date,
-  customer: s.customer,
-  productId: s.product_id,
-  productName: s.product_name,
-  category: s.category,
-  quantity: s.quantity,
-  unitPrice: s.unit_price,
-  unitCost: s.unit_cost,
+  invoice: s.invoice || "",
+  date: s.created_at,
+  customer: s.customer_name,
   total: s.total,
-  payment: s.payment,
+  payment: s.payment_method,
   status: s.status,
 });
 
-// Errors raised by the database functions -> HTTP responses
 const DB_ERRORS = {
   PRODUCT_NOT_FOUND: [404, "Product not found."],
   NOT_ENOUGH_STOCK: [409, "Not enough stock."],
@@ -41,43 +26,46 @@ const DB_ERRORS = {
 };
 
 function fail(error, res, next) {
-  if (DB_ERRORS[error.message]) {
+  if (error.message && DB_ERRORS[error.message]) {
     const [status, message] = DB_ERRORS[error.message];
     return res.status(status).json({ error: message });
   }
-  // 22P02 means an id was not in the right format
+  if (error.code === "P0001" && DB_ERRORS[error.message]) {
+    const [status, message] = DB_ERRORS[error.message];
+    return res.status(status).json({ error: message });
+  }
   if (error.code === "22P02") {
     return res.status(400).json({ error: "Invalid id." });
   }
   return next(error);
 }
 
-async function findSale(req) {
-  return db(req)
-    .from("sales")
-    .select("*")
-    .eq("id", req.params.id)
-    .eq("user_id", req.user.id)
-    .maybeSingle();
-}
-
 router.get("/", async (req, res, next) => {
-  const { data, error } = await db(req)
-    .from("sales")
-    .select("*")
-    .eq("user_id", req.user.id)
-    .order("date", { ascending: false });
-
-  if (error) return fail(error, res, next);
-  res.json({ sales: data.map(toSale) });
+  try {
+    const data = await run(
+      db.from("sales").select("*")
+        .eq("business_id", req.business.id)
+        .order("created_at", { ascending: false })
+    );
+    res.json({ sales: data.map(toSale) });
+  } catch (err) {
+    fail(err, res, next);
+  }
 });
 
 router.get("/:id", async (req, res, next) => {
-  const { data, error } = await findSale(req);
-
-  if (error) return fail(error, res, next);
-  if (!data) return res.status(404).json({ error: "Sale not found." });
-  res.json({ sale: toSale(data) });
+  try {
+    const data = await run(
+      db.from("sales").select("*")
+        .eq("id", req.params.id)
+        .eq("business_id", req.business.id)
+        .maybeSingle()
+    );
+    if (!data) return res.status(404).json({ error: "Sale not found." });
+    res.json({ sale: toSale(data) });
+  } catch (err) {
+    fail(err, res, next);
+  }
 });
 
 router.post("/", async (req, res, next) => {
@@ -103,48 +91,56 @@ router.post("/", async (req, res, next) => {
     return res.status(400).json({ error: "Status must be Completed or Pending." });
   }
 
-  // The database function saves the sale and reduces stock together.
-  const { data, error } = await db(req)
-    .rpc("record_sale", {
-      p_product: productId,
-      p_quantity: quantity,
-      p_customer: String(customer ?? "").trim() || "Walk-in customer",
-      p_payment: payment,
-      p_status: status,
-      p_date: date,
-    })
-    .single();
-
-  if (error) return fail(error, res, next);
-  res.status(201).json({ sale: toSale(data) });
+  try {
+    const data = await run(
+      db.rpc("record_sale", {
+        p_product: productId,
+        p_quantity: quantity,
+        p_customer: String(customer ?? "").trim() || "Walk-in customer",
+        p_payment: payment,
+        p_status: status,
+        p_date: date,
+      })
+    );
+    res.status(201).json({ sale: toSale(data) });
+  } catch (err) {
+    fail(err, res, next);
+  }
 });
 
 router.patch("/:id/paid", async (req, res, next) => {
-  const { data, error } = await db(req)
-    .from("sales")
-    .update({ status: "Completed" })
-    .eq("id", req.params.id)
-    .eq("user_id", req.user.id)
-    .eq("status", "Pending")
-    .select()
-    .maybeSingle();
+  try {
+    const data = await run(
+      db.from("sales").update({ status: "Completed" })
+        .eq("id", req.params.id)
+        .eq("business_id", req.business.id)
+        .eq("status", "Pending")
+        .select()
+        .maybeSingle()
+    );
 
-  if (error) return fail(error, res, next);
-  if (data) return res.json({ sale: toSale(data) });
+    if (data) return res.json({ sale: toSale(data) });
 
-  // Nothing changed: the sale is missing or is not pending.
-  const found = await findSale(req);
-  if (found.error) return fail(found.error, res, next);
-  if (!found.data) return res.status(404).json({ error: "Sale not found." });
-  res.status(409).json({ error: `Sale is already ${found.data.status.toLowerCase()}.` });
+    const found = await run(
+      db.from("sales").select("*")
+        .eq("id", req.params.id)
+        .eq("business_id", req.business.id)
+        .maybeSingle()
+    );
+    if (!found) return res.status(404).json({ error: "Sale not found." });
+    res.status(409).json({ error: `Sale is already ${found.status.toLowerCase()}.` });
+  } catch (err) {
+    fail(err, res, next);
+  }
 });
 
 router.post("/:id/refund", async (req, res, next) => {
-  // The database function marks the sale refunded and restores stock together.
-  const { data, error } = await db(req).rpc("refund_sale", { p_sale: req.params.id }).single();
-
-  if (error) return fail(error, res, next);
-  res.json({ sale: toSale(data) });
+  try {
+    const data = await run(db.rpc("refund_sale", { p_sale: req.params.id }));
+    res.json({ sale: toSale(data) });
+  } catch (err) {
+    fail(err, res, next);
+  }
 });
 
 export default router;
