@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { supabase } from "../config/supabase.js";
+import { db } from "../lib/inventory.js";
 
 const router = Router();
 
@@ -19,6 +20,14 @@ router.post("/register", async (req, res, next) => {
 
     if (error) {
       return res.status(400).json({ error: error.message });
+    }
+
+    if (data.user) {
+      await db.from("businesses").insert({
+        owner_id: data.user.id,
+        name: businessName,
+        phone: phone || null,
+      });
     }
 
     res.status(201).json({

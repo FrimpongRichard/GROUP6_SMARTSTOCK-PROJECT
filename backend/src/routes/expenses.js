@@ -1,28 +1,26 @@
 import { Router } from "express";
-import { supabase } from "../config/supabase.js";
 import { requireAuth } from "../middleware/auth.js";
+import { run, db, loadBusiness } from "../lib/inventory.js";
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, loadBusiness);
 
 router.get("/", async (req, res, next) => {
   try {
     const { from, to, category } = req.query;
 
-    let query = supabase
+    let query = db
       .from("expenses")
       .select("*")
-      .eq("user_id", req.user.id)
+      .eq("business_id", req.business.id)
       .order("date", { ascending: false });
 
     if (from) query = query.gte("date", from);
     if (to) query = query.lte("date", to);
     if (category) query = query.eq("category", category);
 
-    const { data, error } = await query;
-    if (error) return next(error);
-
+    const data = await run(query);
     res.json({ expenses: data });
   } catch (err) {
     next(err);
@@ -31,7 +29,7 @@ router.get("/", async (req, res, next) => {
 
 router.post("/", async (req, res, next) => {
   try {
-    const { description, amount, category, date, notes } = req.body;
+    const { description, amount, category, date } = req.body;
 
     if (!description || !amount || !category || !date) {
       return res.status(400).json({
@@ -43,20 +41,16 @@ router.post("/", async (req, res, next) => {
       return res.status(400).json({ error: "Amount must be greater than zero." });
     }
 
-    const { data, error } = await supabase
-      .from("expenses")
-      .insert({
-        user_id: req.user.id,
+    const data = await run(
+      db.from("expenses").insert({
+        business_id: req.business.id,
         description,
         amount,
         category,
         date,
-        notes: notes || null,
-      })
-      .select()
-      .single();
+      }).select().single()
+    );
 
-    if (error) return next(error);
     res.status(201).json({ expense: data });
   } catch (err) {
     next(err);
@@ -67,13 +61,10 @@ router.delete("/:id", async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    const { error } = await supabase
-      .from("expenses")
-      .delete()
-      .eq("id", id)
-      .eq("user_id", req.user.id);
+    await run(
+      db.from("expenses").delete().eq("id", id).eq("business_id", req.business.id)
+    );
 
-    if (error) return next(error);
     res.json({ message: "Expense deleted." });
   } catch (err) {
     next(err);

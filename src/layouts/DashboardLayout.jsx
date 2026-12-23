@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
   LayoutDashboard,
   Package,
@@ -73,6 +74,7 @@ const initialNotifications = [
 ];
 
 function DashboardLayout() {
+  const { user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setTheme] = useState(
     () => localStorage.getItem("smartstock-theme") || "dark",
@@ -249,14 +251,14 @@ function DashboardLayout() {
             <Settings size={18} />
             <span>Settings</span>
           </NavLink>
-          <div className="sidebar-user">
-            <div className="user-avatar">U</div>
+          <button className="sidebar-user" onClick={() => { logout(); navigate("/login"); }} style={{ cursor: "pointer", border: "none", background: "none", width: "100%", textAlign: "left" }}>
+            <div className="user-avatar">{user?.email?.[0]?.toUpperCase() || "U"}</div>
             <div className="user-details">
-              <strong>Business Owner</strong>
-              <small>Administrator</small>
+              <strong>{user?.email || "User"}</strong>
+              <small>Sign out</small>
             </div>
             <LogOut size={17} />
-          </div>
+          </button>
         </div>
       </aside>
 
