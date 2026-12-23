@@ -5,7 +5,7 @@ const router = Router();
 
 router.post("/register", async (req, res, next) => {
   try {
-    const { email, password, businessName } = req.body;
+    const { email, password, businessName, fullName, phone } = req.body;
 
     if (!email || !password || !businessName) {
       return res.status(400).json({ error: "Email, password and business name are required." });
@@ -14,7 +14,7 @@ router.post("/register", async (req, res, next) => {
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { business_name: businessName } },
+      options: { data: { business_name: businessName, full_name: fullName, phone } },
     });
 
     if (error) {
