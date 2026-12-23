@@ -9,6 +9,7 @@ import Inventory from "./pages/Inventory";
 import Sales from "./pages/Sales";
 import Expenses from "./pages/Expenses";
 import Reports from "./pages/Reports";
+import Settings from "./pages/Settings";
 import SmartStockProvider from "./context/SmartStockProvider";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 
@@ -53,7 +54,7 @@ function App() {
             <Route path="/sales" element={<Sales />} />
             <Route path="/expenses" element={<Expenses />} />
             <Route path="/reports" element={<Reports />} />
-            <Route path="/settings" element={<ComingSoon title="Settings" />} />
+            <Route path="/settings" element={<Settings />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

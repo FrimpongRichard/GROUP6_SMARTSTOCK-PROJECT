@@ -9,16 +9,42 @@ function SmartStockProvider({ children }) {
   const [movements, setMovements] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const defaultSettings = {
+    businessName: "My Business",
+    ownerName: "",
+    businessType: "Retail shop",
+    email: "",
+    phone: "",
+    address: "",
+    defaultPayment: "Cash",
+    lowStockAlerts: true,
+    paymentReminders: true,
+    weeklySummary: false,
+    team: [{ id: 1, name: "You", email: "owner", role: "Owner" }],
+  };
+  const [settings, setSettings] = useState(defaultSettings);
+
   const fetchAll = useCallback(async () => {
     try {
-      const [prodData, movData, expData] = await Promise.all([
+      const [prodData, movData, expData, settingsData] = await Promise.all([
         api.get("/products").catch(() => []),
         api.get("/movements").catch(() => []),
         api.get("/expenses").then((r) => r.expenses || []).catch(() => []),
+        api.get("/settings").then((r) => r.settings || {}).catch(() => ({})),
       ]);
       setProducts(prodData);
       setMovements(movData);
       setExpenses(expData);
+      if (settingsData && Object.keys(settingsData).length) {
+        setSettings((cur) => ({
+          ...cur,
+          businessName: settingsData.name || settingsData.business_name || cur.businessName,
+          currency: settingsData.currency || "GHS",
+          lowStockThreshold: settingsData.low_stock_threshold || 10,
+          dateFormat: settingsData.date_format || "DD/MM/YYYY",
+          theme: settingsData.theme || "dark",
+        }));
+      }
     } catch {
       // silent
     } finally {
@@ -145,11 +171,30 @@ function SmartStockProvider({ children }) {
     }
   };
 
+  const updateSettings = async (newSettings) => {
+    setSettings(newSettings);
+    try {
+      await api.put("/settings", {
+        currency: newSettings.currency,
+        lowStockThreshold: newSettings.lowStockThreshold,
+        dateFormat: newSettings.dateFormat,
+        theme: newSettings.theme,
+      });
+    } catch {
+      // save locally even if backend fails
+    }
+  };
+
+  const resetDemoData = () => {
+    setSettings(defaultSettings);
+  };
+
   const value = {
     products,
     sales,
     expenses,
     movements,
+    settings,
     loading,
     addProduct,
     updateProduct,
@@ -159,6 +204,8 @@ function SmartStockProvider({ children }) {
     updateSaleStatus,
     addExpense,
     deleteExpense,
+    updateSettings,
+    resetDemoData,
   };
 
   return <SmartStockContext.Provider value={value}>{children}</SmartStockContext.Provider>;
