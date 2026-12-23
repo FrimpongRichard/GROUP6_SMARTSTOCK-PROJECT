@@ -1,91 +1,100 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { SmartStockContext } from "./SmartStockContext";
-import {
-  initialProducts,
-  createSampleSales,
-  createSampleExpenses,
-  createSampleMovements,
-} from "../data/sampleData";
-import { todayISO } from "../utils/format";
+import { api } from "../utils/api";
 
-const nextId = (list) => list.reduce((max, item) => Math.max(max, item.id), 0) + 1;
-
-// In-memory store shared by Products, Inventory, Sales, Expenses and Reports.
-// Each action below is where a backend API call would go later.
 function SmartStockProvider({ children }) {
-  const [products, setProducts] = useState(initialProducts);
-  const [sales, setSales] = useState(() => createSampleSales());
-  const [expenses, setExpenses] = useState(() => createSampleExpenses());
-  const [movements, setMovements] = useState(() => createSampleMovements());
+  const [products, setProducts] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const logMovement = (movement) => {
-    setMovements((current) => [
-      { ...movement, id: nextId(current), date: movement.date || todayISO() },
-      ...current,
-    ]);
-  };
+  const fetchAll = useCallback(async () => {
+    try {
+      const [prodData, movData, expData] = await Promise.all([
+        api.get("/products").catch(() => []),
+        api.get("/movements").catch(() => []),
+        api.get("/expenses").then((r) => r.expenses || []).catch(() => []),
+      ]);
+      setProducts(prodData);
+      setMovements(movData);
+      setExpenses(expData);
+    } catch {
+      // silent
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  /* ---------- Products ---------- */
+  useEffect(() => { fetchAll(); }, [fetchAll]);
 
-  const addProduct = (product) => {
-    const id = nextId(products);
-    setProducts((current) => [{ ...product, id }, ...current]);
-    if (product.stock > 0) {
-      logMovement({
-        productId: id,
-        productName: product.name,
-        type: "in",
-        quantity: product.stock,
-        reason: "Opening stock",
-      });
+  const addProduct = async (product) => {
+    try {
+      const created = await api.post("/products", product);
+      setProducts((cur) => [created, ...cur]);
+      if (product.stock > 0) {
+        setMovements((cur) => [
+          { productId: created.id, productName: created.name, type: "in", quantity: product.stock, reason: "Opening stock", date: new Date().toISOString().slice(0, 10) },
+          ...cur,
+        ]);
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
     }
   };
 
-  const updateProduct = (id, changes) => {
-    setProducts((current) =>
-      current.map((product) => (product.id === id ? { ...product, ...changes } : product)),
-    );
-  };
-
-  const deleteProduct = (id) => {
-    setProducts((current) => current.filter((product) => product.id !== id));
-  };
-
-  /* ---------- Inventory ---------- */
-
-  const adjustStock = ({ productId, type, quantity, reason, note }) => {
-    const product = products.find((item) => item.id === productId);
-    if (!product) return { ok: false, error: "Product not found." };
-    if (type === "out" && quantity > product.stock) {
-      return { ok: false, error: `Only ${product.stock} units are available.` };
+  const updateProduct = async (id, changes) => {
+    try {
+      const updated = await api.put(`/products/${id}`, { ...products.find((p) => p.id === id), ...changes });
+      setProducts((cur) => cur.map((p) => (p.id === id ? updated : p)));
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
     }
-
-    const change = type === "in" ? quantity : -quantity;
-    updateProduct(productId, { stock: product.stock + change });
-    logMovement({ productId, productName: product.name, type, quantity, reason, note });
-    return { ok: true };
   };
 
-  /* ---------- Sales ---------- */
+  const deleteProduct = async (id) => {
+    try {
+      await api.delete(`/products/${id}`);
+      setProducts((cur) => cur.filter((p) => p.id !== id));
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  };
 
-  const recordSale = ({ productId, quantity, customer, payment, status, date }) => {
-    const product = products.find((item) => item.id === productId);
+  const adjustStock = async ({ productId, type, quantity, reason, note }) => {
+    try {
+      await api.post("/movements", { productId, type, quantity, reason, note });
+      const product = products.find((p) => p.id === productId);
+      const change = type === "in" ? quantity : -quantity;
+      setProducts((cur) => cur.map((p) => (p.id === productId ? { ...p, stock: p.stock + change } : p)));
+      setMovements((cur) => [
+        { productId, productName: product?.name, type, quantity, reason, date: new Date().toISOString().slice(0, 10) },
+        ...cur,
+      ]);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const recordSale = async ({ productId, quantity, customer, payment, status, date }) => {
+    const product = products.find((p) => p.id === productId);
     if (!product) return { ok: false, error: "Choose a product." };
-    if (quantity > product.stock) {
-      return { ok: false, error: `Only ${product.stock} units are in stock.` };
-    }
+    if (quantity > product.stock) return { ok: false, error: `Only ${product.stock} units in stock.` };
 
-    const id = nextId(sales);
-    const invoiceNumber =
-      sales.reduce((max, sale) => Math.max(max, Number(sale.invoice.slice(4))), 1000) + 1;
-    const invoice = `INV-${invoiceNumber}`;
+    try {
+      await api.post("/movements", { productId, type: "out", quantity, reason: "Sale" });
+      setProducts((cur) => cur.map((p) => (p.id === productId ? { ...p, stock: p.stock - quantity } : p)));
 
-    setSales((current) => [
-      {
-        id,
+      const invoice = `INV-${Date.now().toString().slice(-6)}`;
+      const sale = {
+        id: Date.now(),
         invoice,
         date,
-        customer: customer.trim() || "Walk-in customer",
+        customer: customer?.trim() || "Walk-in customer",
         productId,
         productName: product.name,
         category: product.category,
@@ -95,52 +104,45 @@ function SmartStockProvider({ children }) {
         total: product.price * quantity,
         payment,
         status,
-      },
-      ...current,
-    ]);
-    updateProduct(productId, { stock: product.stock - quantity });
-    logMovement({
-      productId,
-      productName: product.name,
-      type: "out",
-      quantity,
-      reason: `Sale ${invoice}`,
-    });
-    return { ok: true, invoice };
+      };
+      setSales((cur) => [sale, ...cur]);
+      return { ok: true, invoice };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   };
 
   const updateSaleStatus = (saleId, status) => {
-    const sale = sales.find((item) => item.id === saleId);
+    const sale = sales.find((s) => s.id === saleId);
     if (!sale || sale.status === status) return;
+    setSales((cur) => cur.map((s) => (s.id === saleId ? { ...s, status } : s)));
 
-    setSales((current) =>
-      current.map((item) => (item.id === saleId ? { ...item, status } : item)),
-    );
-
-    // A refund puts the items back on the shelf.
     if (status === "Refunded") {
-      const product = products.find((item) => item.id === sale.productId);
+      const product = products.find((p) => p.id === sale.productId);
       if (product) {
-        updateProduct(product.id, { stock: product.stock + sale.quantity });
-        logMovement({
-          productId: product.id,
-          productName: product.name,
-          type: "in",
-          quantity: sale.quantity,
-          reason: `Refund ${sale.invoice}`,
-        });
+        setProducts((cur) => cur.map((p) => (p.id === product.id ? { ...p, stock: p.stock + sale.quantity } : p)));
       }
     }
   };
 
-  /* ---------- Expenses ---------- */
-
-  const addExpense = (expense) => {
-    setExpenses((current) => [{ ...expense, id: nextId(current) }, ...current]);
+  const addExpense = async (expense) => {
+    try {
+      const { expense: created } = await api.post("/expenses", expense);
+      setExpenses((cur) => [created, ...cur]);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   };
 
-  const deleteExpense = (id) => {
-    setExpenses((current) => current.filter((expense) => expense.id !== id));
+  const deleteExpense = async (id) => {
+    try {
+      await api.delete(`/expenses/${id}`);
+      setExpenses((cur) => cur.filter((e) => e.id !== id));
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   };
 
   const value = {
@@ -148,6 +150,7 @@ function SmartStockProvider({ children }) {
     sales,
     expenses,
     movements,
+    loading,
     addProduct,
     updateProduct,
     deleteProduct,

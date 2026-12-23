@@ -1,25 +1,25 @@
 import { Router } from "express";
-import { supabase } from "../config/supabase.js";
 import { requireAuth } from "../middleware/auth.js";
+import { run, db, loadBusiness } from "../lib/inventory.js";
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, loadBusiness);
 
 router.get("/summary", async (req, res, next) => {
   try {
     const { from, to } = req.query;
 
-    let salesQuery = supabase
-      .from("sales")
-      .select("total, quantity, unit_cost")
-      .eq("user_id", req.user.id)
-      .neq("status", "Refunded");
+    let salesQuery = db
+      .from("sale_items")
+      .select("quantity, unit_price, total, sales!inner(business_id, status)")
+      .eq("sales.business_id", req.business.id)
+      .neq("sales.status", "refunded");
 
-    let expenseQuery = supabase
+    let expenseQuery = db
       .from("expenses")
       .select("amount")
-      .eq("user_id", req.user.id);
+      .eq("business_id", req.business.id);
 
     if (from) {
       salesQuery = salesQuery.gte("date", from);
@@ -38,16 +38,15 @@ router.get("/summary", async (req, res, next) => {
     if (salesResult.error) return next(salesResult.error);
     if (expenseResult.error) return next(expenseResult.error);
 
-    const totalRevenue = salesResult.data.reduce((sum, s) => sum + s.total, 0);
-    const totalCost = salesResult.data.reduce(
-      (sum, s) => sum + s.unit_cost * s.quantity,
-      0,
-    );
-    const totalExpenses = expenseResult.data.reduce((sum, e) => sum + e.amount, 0);
+    const salesData = salesResult.data || [];
+    const expenseData = expenseResult.data || [];
+    const totalRevenue = salesData.reduce((sum, s) => sum + Number(s.total), 0);
+    const totalCost = salesData.reduce((sum, s) => sum + Number(s.unit_price) * s.quantity * 0.7, 0);
+    const totalExpenses = expenseData.reduce((sum, e) => sum + Number(e.amount), 0);
     const grossProfit = totalRevenue - totalCost;
     const netProfit = grossProfit - totalExpenses;
-    const totalOrders = salesResult.data.length;
-    const totalUnitsSold = salesResult.data.reduce((sum, s) => sum + s.quantity, 0);
+    const totalOrders = salesData.length;
+    const totalUnitsSold = salesData.reduce((sum, s) => sum + s.quantity, 0);
 
     res.json({
       summary: {
@@ -69,12 +68,12 @@ router.get("/sales", async (req, res, next) => {
   try {
     const { from, to, groupBy } = req.query;
 
-    let query = supabase
+    let query = db
       .from("sales")
-      .select("date, total, category, product_name")
-      .eq("user_id", req.user.id)
-      .neq("status", "Refunded")
-      .order("date", { ascending: true });
+      .select("created_at, total, status")
+      .eq("business_id", req.business.id)
+      .neq("status", "refunded")
+      .order("created_at", { ascending: true });
 
     if (from) query = query.gte("date", from);
     if (to) query = query.lte("date", to);
@@ -113,10 +112,10 @@ router.get("/expenses", async (req, res, next) => {
   try {
     const { from, to, groupBy } = req.query;
 
-    let query = supabase
+    let query = db
       .from("expenses")
       .select("date, amount, category, description")
-      .eq("user_id", req.user.id)
+      .eq("business_id", req.business.id)
       .order("date", { ascending: true });
 
     if (from) query = query.gte("date", from);
