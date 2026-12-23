@@ -1,0 +1,40 @@
+/* Sales page — shared building blocks live in Management.css */
+
+.sales-records-table {
+    min-width: 820px;
+}
+
+.sale-invoice {
+    color: var(--m-heading);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.sale-product-name {
+    white-space: nowrap;
+}
+
+.sale-payment {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--m-muted);
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+.sale-payment svg {
+    color: var(--m-faint);
+}
+
+.sale-refunded td {
+    opacity: .6;
+}
+
+.sale-refunded .mgmt-amount {
+    text-decoration: line-through;
+}
+
+.sales-page .mgmt-row-actions {
+    min-width: 66px;
+}

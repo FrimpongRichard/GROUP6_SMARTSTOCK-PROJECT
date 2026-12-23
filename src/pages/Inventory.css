@@ -1,0 +1,131 @@
+/* Inventory page — shared building blocks live in Management.css */
+
+.inventory-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr);
+    gap: 18px;
+    align-items: start;
+}
+
+.inventory-level-cell {
+    min-width: 150px;
+}
+
+.inventory-level-cell small {
+    display: block;
+    margin-top: 6px;
+    color: var(--m-faint);
+    font-size: 9px;
+}
+
+.inventory-qty {
+    color: var(--m-heading);
+    font-size: 13px;
+}
+
+.inventory-adjust-btn {
+    min-height: 32px;
+    padding: 0 11px;
+    font-size: 10px;
+}
+
+.inventory-history-icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: var(--m-purple-bg);
+    color: var(--m-purple);
+}
+
+.movement-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.movement-list li {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--m-line);
+}
+
+.movement-list li:last-child {
+    border-bottom: 0;
+}
+
+.movement-icon {
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border-radius: 8px;
+}
+
+.movement-icon.in {
+    background: var(--m-green-bg);
+    color: var(--m-green);
+}
+
+.movement-icon.out {
+    background: var(--m-red-bg);
+    color: var(--m-red);
+}
+
+.movement-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.movement-copy strong,
+.movement-copy small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.movement-copy strong {
+    color: var(--m-strong);
+    font-size: 11px;
+}
+
+.movement-copy small {
+    margin-top: 3px;
+    color: var(--m-faint);
+    font-size: 9px;
+}
+
+.movement-qty {
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.movement-qty.in {
+    color: var(--m-green);
+}
+
+.movement-qty.out {
+    color: var(--m-red);
+}
+
+.inventory-field-label {
+    color: var(--m-strong);
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.inventory-page .mgmt-summary-box strong.inventory-negative {
+    color: var(--m-red);
+}
+
+@media (max-width: 1150px) {
+    .inventory-layout {
+        grid-template-columns: 1fr;
+    }
+}
